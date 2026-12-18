@@ -1,7 +1,7 @@
 """Register-log convention tests (the shared py* ``iter_register_writes`` API)."""
 
 import pydmcsid
-from pydmcsid import constants
+from vagrant_moses.sidorder import REGS
 from pydmcsid.reglog import RegWrite, iter_register_writes
 
 
@@ -31,5 +31,5 @@ def test_reglog_regs_in_range(tune_path):
     """Every logged register is a valid SID register offset."""
     song = pydmcsid.read(tune_path)
     for w in iter_register_writes(song, max_frames=4):
-        assert 0 <= w.reg < constants.SID_REGISTERS
+        assert 0 <= w.reg < REGS
         assert 0 <= w.val <= 0xFF

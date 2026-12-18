@@ -4,7 +4,7 @@ import pytest
 
 import pysidtracker
 from pysidtracker import PlayroutineKind
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 
 import pydmcsid
 from pydmcsid import DmcSidParser

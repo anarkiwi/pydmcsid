@@ -12,7 +12,7 @@ import pytest
 
 import pydmcsid
 import pysidtracker as ps
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.oracle import aligned_match, register_grid
 
 MANIFEST = Path(__file__).resolve().parent / "fixtures" / "dmc_native_manifest.txt"
