@@ -11,10 +11,18 @@ from pathlib import Path
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
 from cloudchaymber.flow.graph import LEN
-from cloudchaymber.isa import ILLEGAL_OPCODES, OPCODES, is_branch
+from cloudchaymber.isa import (
+    ILLEGAL_OPCODES,
+    OPCODES,
+    is_branch,
+    is_rmw,
+    is_store,
+    mode,
+    s8,
+    walk,
+)
 from pypsid import SidHeader
-from vagrant_moses.memmap import SID_BASE
-from vagrant_moses.sidorder import REGS
+from vagrant_moses.memmap import SID_BASE, SID_REGS
 from pysidtracker import (
     BaseSidParser,
     CodePattern,
@@ -394,16 +402,11 @@ def _v1d_layout_ok(mem, base: int) -> bool:
 
 
 _RTS_STOP = frozenset((0x60,))
-_WRITES = frozenset(("STA", "STX", "STY", "INC", "DEC", "ASL", "LSR", "ROL", "ROR"))
+_LEGAL = tuple(op for op in range(256) if op not in ILLEGAL_OPCODES)
+_WRITES = frozenset(op for op in _LEGAL if is_store(op) or is_rmw(op))
 # Absolute stores and read-modify-writes, with ``DEC abs,X`` and ``INC abs,X``.
-_ABS_STORE_OPS = frozenset(
-    op for op in range(256) if OPCODES[op][0] in _WRITES and OPCODES[op][1] == "abs"
-) | {0xDE, 0xFE}
-_ZP_STORE_OPS = frozenset(
-    op
-    for op in range(256)
-    if OPCODES[op][0] in _WRITES and OPCODES[op][1] in ("zp", "zpx", "zpy")
-)
+_ABS_STORE_OPS = frozenset(op for op in _WRITES if mode(op) == "abs") | {0xDE, 0xFE}
+_ZP_STORE_OPS = frozenset(op for op in _WRITES if mode(op) in ("zp", "zpx", "zpy"))
 # Legal opcodes that touch no memory and divert no control: the loads (not through a
 # pointer), register transfers and steps, accumulator shifts, flag sets, NOP and the
 # immediate arithmetic and compares.
@@ -425,19 +428,6 @@ _INERT_OPS = frozenset(
         )
     )
 )
-
-
-def _walk_until(mem, addr: int, stop, budget: int):
-    """Yield the instruction starts from ``addr``, through the first opcode in ``stop``, at most
-    ``budget`` of them and none past the end of ``mem``."""
-    pc = addr
-    for _ in range(budget):
-        if not 0 <= pc < len(mem):
-            return
-        yield pc
-        if mem[pc] in stop:
-            return
-        pc += LEN[mem[pc]]
 
 
 def _wrap_read(mem, overlay: dict, addr: int) -> Optional[int]:
@@ -507,12 +497,12 @@ def _wrapper_reaches_play(mem, base: int, play: int, overlay: dict) -> bool:
             if op in _WRAP_STOP:
                 return False
             if is_branch(op):
-                stack.append((pcx + 2 + (mem[pcx + 1] ^ 0x80) - 0x80) & 0xFFFF)
+                stack.append((pcx + 2 + s8(mem[pcx + 1])) & 0xFFFF)
                 pcx = (pcx + 2) & 0xFFFF
                 continue
             if op in _ABS_STORE_OPS:
                 tgt = (mem[pcx + 1] | (mem[pcx + 2] << 8)) & 0xFFFF
-                if SID_BASE <= tgt < SID_BASE + REGS:
+                if SID_BASE <= tgt < SID_BASE + SID_REGS:
                     return False
                 stores.add(tgt)
             elif op in _ZP_STORE_OPS:
@@ -578,7 +568,7 @@ def _helper_zeros_adsr(mem, addr: int) -> bool:
     by unrelated ``STA $D405/$D406`` bytes past the ``RTS``.
     """
     seen_ad = seen_sr = False
-    for pc in _walk_until(mem, addr, _RTS_STOP, 24):
+    for pc in walk(mem, addr, _RTS_STOP, 24):
         if pc + 2 >= len(mem):
             break
         if mem[pc] == 0x99:  # STA abs,Y
@@ -679,7 +669,7 @@ def pw_min_shift(mem, base: int) -> int:
     """
     shift = 0
     stop = frozenset((constants.PW_MIN_STORE_OP,))  # STA $1756,X ends the chain
-    for pc in _walk_until(mem, base + constants.PW_MIN_SHIFT_REL, stop, 8):
+    for pc in walk(mem, base + constants.PW_MIN_SHIFT_REL, stop, 8):
         if mem[pc] == 0x4A:  # LSR A
             shift += 1
     return shift
