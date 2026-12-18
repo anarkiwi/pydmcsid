@@ -10,6 +10,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
+from cloudchaymber.flow.graph import LEN
+from cloudchaymber.isa import (
+    ILLEGAL_OPCODES,
+    OPCODES,
+    is_branch,
+    is_rmw,
+    is_store,
+    mode,
+    s8,
+    walk,
+)
+from pypsid import SidHeader
+from vagrant_moses.memmap import SID_BASE, SID_REGS
 from pysidtracker import (
     BaseSidParser,
     CodePattern,
@@ -24,21 +37,8 @@ from pysidtracker import (
 )
 from pysidtracker.errors import reraise_as
 from pysidtracker.facets import Finding, detected
-from pysidtracker.header import SidHeader
 from pysidtracker.locate import STATIC
-from pysidtracker.mos6502 import (
-    ABS_STORE_OPS,
-    BRANCH_OPS,
-    INERT_OPS,
-    OP_JMP,
-    OP_JSR,
-    OP_LEN,
-    RETURN_OPS,
-    ZP_STORE_OPS,
-    s8,
-    walk_until,
-)
-from pysidtracker.registers import SID_BASE, SID_REG_COUNT
+from pysidtracker.mos6502 import OP_JMP, OP_JSR, RETURN_OPS
 
 from pydmcsid import constants
 from pydmcsid.errors import DmcParseError
@@ -270,7 +270,7 @@ N95_BODY = _Body(
 def norm_body(mem, base: int, body: _Body) -> Optional[bytes]:
     """``body`` at ``base`` with its per-tune bytes zeroed, or ``None``.
 
-    Walks with :data:`OP_LEN` so operand positions stay aligned; a walk that
+    Walks with :data:`LEN` so operand positions stay aligned; a walk that
     straddles the body end has desynced from the family layout.
     """
     if base + body.hi > len(mem):
@@ -278,7 +278,7 @@ def norm_body(mem, base: int, body: _Body) -> Optional[bytes]:
     out = bytearray(mem[base + body.lo : base + body.hi])
     pc = body.lo
     while pc < body.hi:
-        length = OP_LEN[mem[base + pc]]
+        length = LEN[mem[base + pc]]
         if pc + length > body.hi:
             return None
         if length == 3:
@@ -401,7 +401,33 @@ def _v1d_layout_ok(mem, base: int) -> bool:
     )
 
 
-_RTS_STOP = frozenset((0x60,))  # RTS -- terminates a linear helper walk
+_RTS_STOP = frozenset((0x60,))
+_LEGAL = tuple(op for op in range(256) if op not in ILLEGAL_OPCODES)
+_WRITES = frozenset(op for op in _LEGAL if is_store(op) or is_rmw(op))
+# Absolute stores and read-modify-writes, with ``DEC abs,X`` and ``INC abs,X``.
+_ABS_STORE_OPS = frozenset(op for op in _WRITES if mode(op) == "abs") | {0xDE, 0xFE}
+_ZP_STORE_OPS = frozenset(op for op in _WRITES if mode(op) in ("zp", "zpx", "zpy"))
+# Legal opcodes that touch no memory and divert no control: the loads (not through a
+# pointer), register transfers and steps, accumulator shifts, flag sets, NOP and the
+# immediate arithmetic and compares.
+_INERT_OPS = frozenset(
+    op
+    for op in range(256)
+    if op not in ILLEGAL_OPCODES
+    and (
+        (
+            OPCODES[op][0] in ("LDA", "LDX", "LDY")
+            and OPCODES[op][1] not in ("indx", "indy")
+        )
+        or OPCODES[op][0]
+        in ("TAX", "TAY", "TXA", "TYA", "INX", "INY", "DEX", "DEY", "CLC", "SEC", "NOP")
+        or (OPCODES[op][0] in ("LSR", "ASL", "ROR", "ROL") and OPCODES[op][1] == "acc")
+        or (
+            OPCODES[op][0] in ("CMP", "CPX", "CPY", "AND", "ORA", "EOR", "ADC", "SBC")
+            and OPCODES[op][1] == "imm"
+        )
+    )
+)
 
 
 def _wrap_read(mem, overlay: dict, addr: int) -> Optional[int]:
@@ -451,7 +477,7 @@ def _wrapper_reaches_play(mem, base: int, play: int, overlay: dict) -> bool:
                 break
             visited.add(pcx)
             op = mem[pcx]
-            length = OP_LEN[op]
+            length = LEN[op]
             if pcx + length > len(mem):
                 return False
             if op == OP_JMP:
@@ -470,18 +496,18 @@ def _wrapper_reaches_play(mem, base: int, play: int, overlay: dict) -> bool:
                 return False
             if op in _WRAP_STOP:
                 return False
-            if op in BRANCH_OPS:
+            if is_branch(op):
                 stack.append((pcx + 2 + s8(mem[pcx + 1])) & 0xFFFF)
                 pcx = (pcx + 2) & 0xFFFF
                 continue
-            if op in ABS_STORE_OPS:
+            if op in _ABS_STORE_OPS:
                 tgt = (mem[pcx + 1] | (mem[pcx + 2] << 8)) & 0xFFFF
-                if SID_BASE <= tgt < SID_BASE + SID_REG_COUNT:
+                if SID_BASE <= tgt < SID_BASE + SID_REGS:
                     return False
                 stores.add(tgt)
-            elif op in ZP_STORE_OPS:
+            elif op in _ZP_STORE_OPS:
                 stores.add(mem[pcx + 1])
-            elif op not in INERT_OPS:
+            elif op not in _INERT_OPS:
                 return False
             pcx = (pcx + length) & 0xFFFF
     return reached and not stores & jmp_operands
@@ -542,7 +568,7 @@ def _helper_zeros_adsr(mem, addr: int) -> bool:
     by unrelated ``STA $D405/$D406`` bytes past the ``RTS``.
     """
     seen_ad = seen_sr = False
-    for pc in walk_until(mem, addr, _RTS_STOP, budget=24):
+    for pc in walk(mem, addr, _RTS_STOP, 24):
         if pc + 2 >= len(mem):
             break
         if mem[pc] == 0x99:  # STA abs,Y
@@ -643,7 +669,7 @@ def pw_min_shift(mem, base: int) -> int:
     """
     shift = 0
     stop = frozenset((constants.PW_MIN_STORE_OP,))  # STA $1756,X ends the chain
-    for pc in walk_until(mem, base + constants.PW_MIN_SHIFT_REL, stop, budget=8):
+    for pc in walk(mem, base + constants.PW_MIN_SHIFT_REL, stop, 8):
         if mem[pc] == 0x4A:  # LSR A
             shift += 1
     return shift

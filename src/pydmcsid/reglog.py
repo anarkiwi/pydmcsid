@@ -12,13 +12,13 @@ module keeps only the thin DMC-specific wrapper.
 
 from typing import Iterator
 
+from vagrant_moses.memmap import PAL
 from pysidtracker.reglog import (
     DEFAULT_WRITE_SPACING,
     RegWrite,
     register_writes_from_player,
 )
 
-from pydmcsid import constants
 from pydmcsid.player import DmcPlayer
 from pydmcsid.reader import Song
 
@@ -28,7 +28,7 @@ __all__ = ["RegWrite", "iter_register_writes"]
 def iter_register_writes(
     song: Song,
     max_frames: int = 50 * 60,
-    cycles_per_frame: int = constants.PAL_CYCLES_PER_FRAME,
+    cycles_per_frame: int = PAL.cycles_per_frame,
     write_spacing: int = DEFAULT_WRITE_SPACING,
     subtune: int = 0,
 ) -> Iterator[RegWrite]:

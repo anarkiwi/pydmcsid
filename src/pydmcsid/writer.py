@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from pysidtracker.image import load_prefix
-from pysidtracker.header import PSID_MAGIC, RSID_MAGIC, write_psid
+from pypsid import PSID_MAGIC, RSID_MAGIC, write_psid
 
 from pydmcsid.reader import Song
 
@@ -51,7 +51,7 @@ def to_sid(song: Song, container: Optional[bytes] = None) -> bytes:
     ``b"PSID"`` or ``b"RSID"``); a song read from a bare ``.prg`` defaults to a
     PSID v2 PAL container.  ``init``/``play``/``songs``/``startSong``/name/author
     come from the :class:`Song`.  The container is packed by the shared
-    :func:`pysidtracker.header.write_psid`; the header ``loadAddress`` field is
+    :func:`pypsid.write_psid`; the header ``loadAddress`` field is
     ``0`` so the load address is carried in the first two bytes of the image
     (the :func:`to_prg` form :func:`pydmcsid.read` reads back).
     """

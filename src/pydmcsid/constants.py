@@ -9,17 +9,6 @@ operands, not hardcoded).  Transcribed from the DMC disassembly
 (``disasm.asm`` $1000..$1830 / decompile.c).
 """
 
-# Hardware constants live in pysidtracker; re-export them for back-compat so
-# existing ``pydmcsid.constants.<NAME>`` callers keep working.
-from pysidtracker.registers import (  # pylint: disable=unused-import
-    PAL_CYCLES_PER_FRAME,
-    SID_BASE,
-    SID_REG_COUNT,
-)
-
-# Back-compat alias: the DMC reader/tests call the 25-register file ``SID_REGISTERS``.
-SID_REGISTERS = SID_REG_COUNT
-
 # The JMP table is normally AT the load address, but some tunes carry a short
 # relocator stub (commonly 7 bytes) ahead of the resident player.  Scan this many
 # bytes from the load address for the table base.
