@@ -2,7 +2,7 @@
 
 Each DMC editor saved a song as a headerless bare PRG at $1000; these pin that path
 on the V1.2/V2.0/V3.0 (v37) and V4.0 (v1d) release disks. The disks are copyright
-works and are never committed: the manifest pins each by SHA-256 and a cold cache is a failure.
+works and are never committed: the pins file names each by SHA-256 and a cold cache skips.
 """
 
 import re
@@ -16,7 +16,7 @@ from pypsid import write_psid
 from pysidtracker.oracle import aligned_match, register_grid
 from vagrant_moses.media import iter_prgs
 
-MANIFEST = Path(__file__).resolve().parent / "fixtures" / "dmc_native_manifest.txt"
+MANIFEST = Path(__file__).resolve().parent / "fixtures" / "dmc_native_pins.txt"
 
 # Editor saves load at $1000; the play entry is the standard base + 3.
 LOAD = 0x1000
@@ -83,7 +83,7 @@ def _disk_bytes(case, native):
     sha = _SHA.get((case["release"], case["disk"]))
     path = native(sha) if sha else None
     if path is None:
-        raise ps.CsdbFetchError(
+        pytest.skip(
             f"native disk {case['disk']} not cached; `pysidtracker fixtures fetch` first"
         )
     return path.read_bytes()
