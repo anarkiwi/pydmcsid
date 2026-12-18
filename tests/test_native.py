@@ -14,6 +14,7 @@ import pydmcsid
 import pysidtracker as ps
 from pypsid import write_psid
 from pysidtracker.oracle import aligned_match, register_grid
+from vagrant_moses.media import iter_prgs
 
 MANIFEST = Path(__file__).resolve().parent / "fixtures" / "dmc_native_manifest.txt"
 
@@ -90,7 +91,7 @@ def _disk_bytes(case, native):
 
 def _save(case, native):
     disk = _disk_bytes(case, native)
-    for path, data in ps.iter_prgs(case["disk"], disk):
+    for path, data in iter_prgs(case["disk"], disk):
         if (
             data
             and re.sub(r"\s+", " ", path.rsplit("/", 1)[-1].strip()) == case["save"]
