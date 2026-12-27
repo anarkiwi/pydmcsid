@@ -132,11 +132,7 @@ def _dispatches(image: SidImage):
 
 def _direct_dispatch(image: SidImage, match) -> Dispatch:
     mem, table, play = image.mem, match.addr, match.captures["play"]
-    if not (
-        _play_body_ok(mem, play, table)
-        or _play_body_a1_ok(mem, play, table)
-        or _play_body_95_ok(mem, play, table)
-    ):
+    if not (_play_body_ok(mem, play, table) or _reorganised_play_ok(mem, play, table)):
         raise DmcParseError(f"play ${play:04x} is not a modelled DMC body")
     return Dispatch(table, play, table)
 
@@ -207,34 +203,23 @@ def _nn_table_base(mem, base: int) -> Optional[int]:
     return None
 
 
-def _play_body_a1_ok(mem, play: int, base: int) -> bool:
-    """True if the play routine is the reorganised ``$a1`` engine body.
+def _reorganised_play_ok(mem, play: int, base: int) -> bool:
+    """True if the play routine is a reorganised (``$a1`` or ``$95``) engine body.
 
-    The ``$a1`` generation (see :func:`_a1_body_ok`) dispatches play to
-    ``base+$a1`` (not ``base+$85``) and has an entirely different work-RAM map, so
-    it is recognised by a separate anchor: the dispatch play-JMP target is exactly
-    ``base+$a1`` and the body there matches the family signature.  This never
-    fires for the ``base+$85`` body (whose play target is elsewhere), so the
-    existing generations are unaffected.
+    Each reorganised generation dispatches play to its own offset from ``base``
+    (not ``base+$85``) and has its own work-RAM map, so it is recognised by a
+    separate anchor: the dispatch play-JMP target is exactly that offset and the
+    body there matches the family signature (see :func:`_a1_body_ok` and
+    :func:`_n95_body_ok`).  This never fires for the ``base+$85`` body, whose play
+    target is elsewhere.
     """
-    if play != (base + constants.DMC_PLAY_A1_REL) & 0xFFFF:
-        return False
-    return _a1_body_ok(mem, base)
-
-
-def _play_body_95_ok(mem, play: int, base: int) -> bool:
-    """True if the play routine is the reorganised ``$95`` engine body.
-
-    The ``$95`` generation (see :func:`_n95_body_ok`) dispatches play to
-    ``base+$95`` (not ``base+$85``/``base+$a1``) and has its own compact,
-    self-modifying work-RAM map, so it is recognised by a separate anchor: the
-    dispatch play-JMP target is exactly ``base+$95`` and the body there matches
-    the family signature.  This never fires for the other bodies (whose play
-    target is elsewhere), so the existing generations are unaffected.
-    """
-    if play != (base + constants.DMC_PLAY_95_REL) & 0xFFFF:
-        return False
-    return _n95_body_ok(mem, base)
+    return any(
+        play == (base + rel) & 0xFFFF and ok(mem, base)
+        for rel, ok in (
+            (constants.DMC_PLAY_A1_REL, _a1_body_ok),
+            (constants.DMC_PLAY_95_REL, _n95_body_ok),
+        )
+    )
 
 
 class _Body(NamedTuple):
