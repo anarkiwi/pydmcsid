@@ -30,6 +30,7 @@ dev = [
     "black>=24",
     "jennings>=0.40.0",
     "pylint>=3",
+    "pysayme>=0.15",
     "pytest>=7",
     "pytest-cov>=4",
     "pytest-xdist>=3",
@@ -89,3 +90,9 @@ enable = [
     "using-constant-test",
     "raise-missing-from",
 ]
+
+[tool.pysayme]
+roots = ["src", "tests", "scripts"]
+strict-roots = true
+strict-reasons = true
+vectorize = true

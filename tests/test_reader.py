@@ -215,33 +215,23 @@ def _a1_body(base, sr_clear=0x99, gate=0x9D, order_tbl=0x1900):
     return bytes(mem)
 
 
-def _a1_hash(body):
+def _body_hash(name, body):
+    """The normalised hash of ``body`` under the ``reader`` signature ``name``."""
     import hashlib
 
-    from pydmcsid.reader import A1_BODY, norm_body
+    from pydmcsid import reader
 
     img = bytearray(0x10000)
     img[0x1000 : 0x1000 + len(body)] = body  # body is load-relative to $1000
-    return hashlib.sha256(norm_body(img, 0x1000, A1_BODY)).hexdigest()
+    norm = reader.norm_body(img, 0x1000, getattr(reader, name))
+    return hashlib.sha256(norm).hexdigest()
 
 
-def _set_a1_sha(monkeypatch, sha):
-    """Make ``sha`` the ``$a1`` body signature for the test."""
+def _set_body_sha(monkeypatch, name, sha):
+    """Make ``sha`` the body signature ``reader`` holds as ``name`` for the test."""
     from pydmcsid import reader
 
-    monkeypatch.setattr(reader, "A1_BODY", reader.A1_BODY._replace(sha256=sha))
-
-
-def test_a1_body_recognised_byte_exact(monkeypatch):
-    """A synthetic $a1 body is recognised as variant "a1" and played byte-exact."""
-
-    body = _a1_body(0x1000)
-    _set_a1_sha(monkeypatch, _a1_hash(body))
-    song = pydmcsid.parse(b"\x00\x10" + body, strict=False)
-    assert song.is_dmc()
-    assert song.base == 0x1000
-    assert song.variant() == "a1"
-    assert song.byte_exact()  # bare PRG: init/play at base, patches modelled
+    monkeypatch.setattr(reader, name, getattr(reader, name)._replace(sha256=sha))
 
 
 def test_a1_release_patch_and_order_gate(monkeypatch):
@@ -249,53 +239,20 @@ def test_a1_release_patch_and_order_gate(monkeypatch):
     from pydmcsid.reader import order_table_base, dmc_byte_exact
 
     body = _a1_body(0x1000, order_tbl=0x1888)
-    _set_a1_sha(monkeypatch, _a1_hash(body))
+    _set_body_sha(monkeypatch, "A1_BODY", _body_hash("A1_BODY", body))
     song = pydmcsid.parse(b"\x00\x10" + body, strict=False)
     assert order_table_base(song.mem, 0x1000, "a1") == 0x1888  # read from store site
     assert song.byte_exact()
 
     # An unmodelled opcode at the release SR-clear site is recognised, not exact.
     body2 = _a1_body(0x1000, sr_clear=0xEA)
-    _set_a1_sha(monkeypatch, _a1_hash(body2))
+    _set_body_sha(monkeypatch, "A1_BODY", _body_hash("A1_BODY", body2))
     song2 = pydmcsid.parse(b"\x00\x10" + body2, strict=False)
     assert song2.variant() == "a1"
     assert not song2.byte_exact()
 
     # A wrapped play vector (outside the player) is recognised, not byte-exact.
     assert not dmc_byte_exact(song.mem, 0x1000, play=0x2D93, init=0x1000)
-
-
-def test_a1_does_not_misfire_on_base_body(monkeypatch):
-    """The $a1 detector never claims the $85 (v37/v1d) synthetic bodies."""
-    from pydmcsid.reader import _a1_body_ok
-
-    # Even with the $a1 hash active, a $85 body is not an $a1 body.
-    _set_a1_sha(monkeypatch, _a1_hash(_a1_body(0x1000)))
-    v37 = pydmcsid.parse(b"\x00\x10" + _dmc_body(0x1000, init_rel=0x37), strict=False)
-    assert v37.variant() == "v37"
-    assert not _a1_body_ok(v37.mem, 0x1000)
-
-
-def test_a1_norm_body_straddling_instruction_returns_none():
-    """A body whose opcode walk straddles the body end is rejected, not crashed.
-
-    When a 3-byte instruction begins in the last two bytes of the play-body window
-    the ``_OP_LEN`` walk would index past the normalised buffer; the normaliser
-    must return ``None`` (a non-family body) rather than raise.  Recognition then
-    cleanly rejects the image instead of propagating an ``IndexError`` out of
-    ``read``/``parse``.
-    """
-    from pydmcsid.reader import A1_BODY, find_dmc_base, norm_body
-
-    mem = bytearray(0x10000)
-    base = 0x1000
-    mem[base : base + 6] = _asm("JMP $1040\nJMP $10A1")  # play->$a1
-    for off in range(base + 0xA1, base + 0x70F):  # JMP-abs (3-byte) fill: straddles
-        mem[off] = 0x4C
-    assert norm_body(mem, base, A1_BODY) is None  # no IndexError
-    assert find_dmc_base(mem, base) is None  # cleanly not recognised
-    with pytest.raises(SidParseError):
-        pydmcsid.parse(b"\x00\x10" + bytes(mem[base : base + 0x800]), strict=False)
 
 
 def _n95_body(base, order_tbl=0x1900, reload_seed=0x07):
@@ -321,33 +278,62 @@ def _n95_body(base, order_tbl=0x1900, reload_seed=0x07):
     return bytes(mem)
 
 
-def _n95_hash(body):
-    import hashlib
-
-    from pydmcsid.reader import N95_BODY, norm_body
-
-    img = bytearray(0x10000)
-    img[0x1000 : 0x1000 + len(body)] = body  # body is load-relative to $1000
-    return hashlib.sha256(norm_body(img, 0x1000, N95_BODY)).hexdigest()
-
-
-def _set_n95_sha(monkeypatch, sha):
-    """Make ``sha`` the ``$n95`` body signature for the test."""
-    from pydmcsid import reader
-
-    monkeypatch.setattr(reader, "N95_BODY", reader.N95_BODY._replace(sha256=sha))
-
-
-def test_n95_body_recognised_byte_exact(monkeypatch):
-    """A synthetic $95 body is recognised as variant "n95" and played byte-exact."""
-
-    body = _n95_body(0x1000)
-    _set_n95_sha(monkeypatch, _n95_hash(body))
+@pytest.mark.parametrize(
+    "variant,name,make",
+    [("a1", "A1_BODY", _a1_body), ("n95", "N95_BODY", _n95_body)],
+    ids=("a1", "n95"),
+)
+def test_reorganised_body_recognised_byte_exact(monkeypatch, variant, name, make):
+    """A synthetic reorganised body is recognised as its variant and played byte-exact."""
+    body = make(0x1000)
+    _set_body_sha(monkeypatch, name, _body_hash(name, body))
     song = pydmcsid.parse(b"\x00\x10" + body, strict=False)
     assert song.is_dmc()
     assert song.base == 0x1000
-    assert song.variant() == "n95"
-    assert song.byte_exact()  # bare PRG: play/init at base, order anchor present
+    assert song.variant() == variant
+    assert song.byte_exact()  # bare PRG: init/play at base, patches modelled
+
+
+@pytest.mark.parametrize(
+    "name,make", [("A1_BODY", _a1_body), ("N95_BODY", _n95_body)], ids=("a1", "n95")
+)
+def test_reorganised_does_not_misfire_on_base_body(monkeypatch, name, make):
+    """A reorganised detector never claims the $85 (v37/v1d) synthetic bodies,
+    even with its hash active."""
+    from pydmcsid import reader
+
+    _set_body_sha(monkeypatch, name, _body_hash(name, make(0x1000)))
+    v37 = pydmcsid.parse(b"\x00\x10" + _dmc_body(0x1000, init_rel=0x37), strict=False)
+    assert v37.variant() == "v37"
+    assert not reader.body_ok(v37.mem, 0x1000, getattr(reader, name))
+
+
+@pytest.mark.parametrize(
+    "name,lo,hi,nops",
+    [("A1_BODY", 0xA1, 0x70F, 0), ("N95_BODY", 0x95, 0x719, 1)],
+    ids=("a1", "n95"),
+)
+def test_reorganised_norm_body_straddling_instruction_returns_none(name, lo, hi, nops):
+    """A body whose opcode walk straddles the body end is rejected, not crashed.
+
+    When a 3-byte instruction begins in the last two bytes of the play-body window
+    the ``_OP_LEN`` walk would index past the normalised buffer; the normaliser
+    must return ``None`` (a non-family body) rather than raise.  Recognition then
+    cleanly rejects the image instead of propagating an ``IndexError`` out of
+    ``read``/``parse``.  ``nops`` leading NOPs shift the JMP-abs run off alignment.
+    """
+    from pydmcsid import reader
+
+    mem = bytearray(0x10000)
+    base = 0x1000
+    mem[base : base + 6] = _asm(f"JMP $1040\nJMP ${base + lo:04X}")
+    mem[base + lo : base + lo + nops] = b"\xea" * nops
+    for off in range(base + lo + nops, base + hi):  # JMP-abs (3-byte) fill: straddles
+        mem[off] = 0x4C
+    assert reader.norm_body(mem, base, getattr(reader, name)) is None  # no IndexError
+    assert reader.find_dmc_base(mem, base) is None  # cleanly not recognised
+    with pytest.raises(SidParseError):
+        pydmcsid.parse(b"\x00\x10" + bytes(mem[base : base + 0x800]), strict=False)
 
 
 def test_n95_reload_seed_wildcarded(monkeypatch):
@@ -359,13 +345,13 @@ def test_n95_reload_seed_wildcarded(monkeypatch):
     from pydmcsid.reader import order_table_base
 
     body1 = _n95_body(0x1000, order_tbl=0x1888, reload_seed=0x01)
-    _set_n95_sha(monkeypatch, _n95_hash(body1))
+    _set_body_sha(monkeypatch, "N95_BODY", _body_hash("N95_BODY", body1))
     song1 = pydmcsid.parse(b"\x00\x10" + body1, strict=False)
     assert order_table_base(song1.mem, 0x1000, "n95") == 0x1888  # read from store site
     assert song1.variant() == "n95"
     # A different reload seed normalises to the SAME body hash.
     body2 = _n95_body(0x1000, order_tbl=0x1888, reload_seed=0x00)
-    assert _n95_hash(body2) == _n95_hash(body1)
+    assert _body_hash("N95_BODY", body2) == _body_hash("N95_BODY", body1)
     song2 = pydmcsid.parse(b"\x00\x10" + body2, strict=False)
     assert song2.variant() == "n95"
     assert song2.byte_exact()
@@ -376,37 +362,11 @@ def test_n95_wrapped_vectors_not_byte_exact(monkeypatch):
     from pydmcsid.reader import dmc_byte_exact
 
     body = _n95_body(0x1000)
-    _set_n95_sha(monkeypatch, _n95_hash(body))
+    _set_body_sha(monkeypatch, "N95_BODY", _body_hash("N95_BODY", body))
     mem = bytearray(0x10000)
     mem[0x1000 : 0x1000 + len(body)] = body
     assert dmc_byte_exact(mem, 0x1000, play=0x1003, init=0x1000)  # unwrapped
     assert not dmc_byte_exact(mem, 0x1000, play=0x2D89, init=0x2D80)  # wrapper
-
-
-def test_n95_does_not_misfire_on_base_body(monkeypatch):
-    """The $95 detector never claims the $85 (v37/v1d) synthetic bodies."""
-    from pydmcsid.reader import _n95_body_ok
-
-    _set_n95_sha(monkeypatch, _n95_hash(_n95_body(0x1000)))
-    v37 = pydmcsid.parse(b"\x00\x10" + _dmc_body(0x1000, init_rel=0x37), strict=False)
-    assert v37.variant() == "v37"
-    assert not _n95_body_ok(v37.mem, 0x1000)
-
-
-def test_n95_norm_body_straddling_instruction_returns_none():
-    """A $95 body whose opcode walk straddles the body end is rejected, not crashed."""
-    from pydmcsid.reader import N95_BODY, find_dmc_base, norm_body
-
-    mem = bytearray(0x10000)
-    base = 0x1000
-    mem[base : base + 6] = _asm("JMP $1040\nJMP $1095")  # play->$95
-    mem[base + 0x95] = 0xEA  # a 1-byte NOP shifts the JMP-abs run off alignment
-    for off in range(base + 0x96, base + 0x719):  # JMP-abs (3-byte) fill: straddles
-        mem[off] = 0x4C
-    assert norm_body(mem, base, N95_BODY) is None  # no IndexError
-    assert find_dmc_base(mem, base) is None  # cleanly not recognised
-    with pytest.raises(SidParseError):
-        pydmcsid.parse(b"\x00\x10" + bytes(mem[base : base + 0x800]), strict=False)
 
 
 def _nn_body(note_onset=0x4C, vibrato=0x2C, second_play=0x1086):
@@ -814,7 +774,8 @@ def test_wrapper_multispeed_jsr_deferred():
     assert not dmc_byte_exact(mem, 0x1000, play=play, init=init)
 
 
-def test_wrapper_self_modifying_jmp_deferred():
+@pytest.mark.parametrize("marker", [0x7E, 0xFE], ids=("v1d", "v37"))
+def test_wrapper_self_modifying_jmp_deferred(marker):
     """A stub that patches its own play-JMP operand per call is deferred.
 
     ``LDA tbl,X : STA <jmp+1> : JMP $1003`` -- the runtime target is not the static
@@ -824,7 +785,7 @@ def test_wrapper_self_modifying_jmp_deferred():
 
     jmp_lo = (0x1000 + 0x900 + 6 + 1) & 0xFFFF  # operand-low of the trailing JMP
     stub = _asm(f"LDA $1A00,X\nSTA ${jmp_lo:04X}\nJMP $1003")
-    mem, play, init = _wrapped_body(0x1000, stub)
+    mem, play, init = _wrapped_body(0x1000, stub, marker=marker)
     assert not dmc_byte_exact(mem, 0x1000, play=play, init=init)
 
 
@@ -868,16 +829,6 @@ def test_v37_wrapper_register_writing_deferred():
     from pydmcsid.reader import dmc_byte_exact
 
     stub = _asm("LDA #$0F\nSTA $D418\nJMP $1003")
-    mem, play, init = _wrapped_body(0x1000, stub, marker=0xFE)
-    assert not dmc_byte_exact(mem, 0x1000, play=play, init=init)
-
-
-def test_v37_wrapper_self_modifying_deferred():
-    """A v37 tune with a self-modifying subtune selector is not byte-exact."""
-    from pydmcsid.reader import dmc_byte_exact
-
-    jmp_lo = (0x1000 + 0x900 + 6 + 1) & 0xFFFF
-    stub = _asm(f"LDA $1A00,X\nSTA ${jmp_lo:04X}\nJMP $1003")
     mem, play, init = _wrapped_body(0x1000, stub, marker=0xFE)
     assert not dmc_byte_exact(mem, 0x1000, play=play, init=init)
 

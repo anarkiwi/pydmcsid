@@ -30,13 +30,20 @@ jobs:
         run: black --check src/pydmcsid tests scripts
       - name: pylint
         run: pylint src/pydmcsid tests scripts
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pysayme
+          key: pysayme-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pysayme-${{ runner.os }}-${{ matrix.python-version }}-
+      - name: pysayme
+        run: pysayme check --behaviour
       - uses: anarkiwi/pysidtracker/.github/actions/cache@v0.70.0
         with:
           key: ${{ hashFiles('tests/fixtures/*.txt', 'tests/*.py') }}
           tunes: tests tests/fixtures/dmc_corpus.txt
           native: tests/fixtures/dmc_native_manifest.txt
       - name: pytest + coverage (> 85%, oracle excluded)
-        run: pytest --timeout=600 --cov=pydmcsid --cov-report=term-missing --cov-fail-under=85
+        run: pytest -p no:pysayme --timeout=600 --cov=pydmcsid --cov-report=term-missing --cov-fail-under=85
 
   oracle:
     # Byte-exact comparison of DmcPlayer.render_grid against the sidtrace

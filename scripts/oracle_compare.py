@@ -11,15 +11,12 @@ import argparse
 import csv
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 from tqdm import tqdm
 
-MASK = {3: 0x0F, 10: 0x0F, 17: 0x0F, 21: 0x07}
-
-
-def audible(grid):
-    """``grid`` with the bits the chip ignores cleared."""
-    return [tuple(r & ~MASK.get(i, 0) for i, r in enumerate(row)) for row in grid]
+sys.path.insert(0, str(Path(__file__).parent))
+from spec_oracle import grid  # pylint: disable=wrong-import-position
 
 
 def compare(job):
@@ -37,7 +34,7 @@ def compare(job):
         got = DmcPlayer(song, subtune)
         image = bytes(got.song.mem[got.song.load : got.song.load + got.song.image_len])
         want = EmuPlayer(image, got.song.load, got.song.init, got.song.play, subtune)
-        have, ref = audible(got.render_grid(frames)), audible(want.render_grid(frames))
+        have, ref = (list(map(grid, p.render_grid(frames))) for p in (got, want))
     except Exception as exc:  # pylint: disable=broad-exception-caught
         return path, None, f"{type(exc).__name__}: {str(exc)[:80]}", False
     call = next((i for i, (a, b) in enumerate(zip(have, ref)) if a != b), None)

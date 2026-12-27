@@ -13,6 +13,7 @@ from pydmcsid import DmcPlayer
 from pydmcsid.errors import DmcFormatError
 from pydmcsid.format import dmc_format
 from pydmcsid.spec import GENERATIONS, spec, supported, variables_of
+from pydmcsid.writer import image_bytes
 
 
 def _song(tune_path):
@@ -23,8 +24,7 @@ def _song(tune_path):
 
 
 def _emu(song, subtune):
-    image = bytes(song.mem[song.load : song.load + song.image_len])
-    return EmuPlayer(image, song.load, song.init, song.play, subtune)
+    return EmuPlayer(image_bytes(song), song.load, song.init, song.play, subtune)
 
 
 def test_spec_elaborates_for_every_layout(tune_path):
