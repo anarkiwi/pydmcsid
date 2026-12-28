@@ -84,3 +84,13 @@ jobs:
           pip install dist/*.whl
           python -c "import pydmcsid; print(pydmcsid.__version__)"
           python -c "import pydmcsid"
+
+  ci:
+    if: always()
+    needs: [test, oracle, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
