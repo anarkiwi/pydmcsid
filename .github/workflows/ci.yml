@@ -11,6 +11,8 @@ concurrency:
 
 jobs:
   test:
+    env:
+      FIXTURECACHE_OFFLINE: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -46,6 +48,8 @@ jobs:
         run: pytest -p no:pysayme --timeout=600 --cov=pydmcsid --cov-report=term-missing --cov-fail-under=85
 
   oracle:
+    env:
+      FIXTURECACHE_OFFLINE: "1"
     # Byte-exact comparison of DmcPlayer.render_grid against the sidtrace
     # sidplayfp oracle over real HVSC DMC tunes -- one per modelled generation.
     # Never skipped: a failed HVSC download or oracle render fails the job.
@@ -66,7 +70,7 @@ jobs:
           sidtrace: "true"
           tunes: tests/test_oracle_hvsc.py
       - name: Oracle comparison (never skipped)
-        run: pytest -m oracle -n auto
+        run: pytest -m oracle -n auto --dist=worksteal
 
   build:
     runs-on: ubuntu-latest

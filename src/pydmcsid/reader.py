@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
-from cloudchaymber.flow.graph import LEN
-from cloudchaymber.isa import (
+from deity_informant_analysis.flow.graph import LEN
+from deity_informant_6502.isa import (
     ILLEGAL_OPCODES,
     OPCODES,
     is_branch,

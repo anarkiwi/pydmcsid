@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydmcsid"
-version = "0.6.0"
+version = "0.7.0"
 description = "Pure-Python reader and player for DMC (Demo Music Creator) SID tunes"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,16 +19,16 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-    "cloudchaymber>=0.14.0",
+    "deity-informant-6502>=0.2.0,<0.3", "deity-informant-analysis[nmos]>=0.2.0,<0.3",
     "pypsid>=0.1.1",
-    "pysidtracker>=0.69.0",
-    "vagrant-moses>=0.34.0",
+    "pysidtracker>=0.81.0",
+    "vagrant-moses>=0.70.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "black>=24",
-    "jennings>=0.40.0",
+    "jennings>=0.59.0",
     "pylint>=3",
     "pysayme>=0.15",
     "pytest>=7",
