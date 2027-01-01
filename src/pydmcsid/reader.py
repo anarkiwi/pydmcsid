@@ -22,7 +22,7 @@ from deity_informant_6502.isa import (
     walk,
 )
 from pypsid import SidHeader
-from vagrant_moses.memmap import SID_BASE, SID_REGS
+from retrochipmap.c64 import SID_BASE, SID_WRITABLE
 from pysidtracker import (
     BaseSidParser,
     CodePattern,
@@ -487,7 +487,7 @@ def _wrapper_reaches_play(mem, base: int, play: int, overlay: dict) -> bool:
                 continue
             if op in _ABS_STORE_OPS:
                 tgt = (mem[pcx + 1] | (mem[pcx + 2] << 8)) & 0xFFFF
-                if SID_BASE <= tgt < SID_BASE + SID_REGS:
+                if SID_BASE <= tgt < SID_BASE + SID_WRITABLE:
                     return False
                 stores.add(tgt)
             elif op in _ZP_STORE_OPS:

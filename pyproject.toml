@@ -22,11 +22,12 @@ dependencies = [
     "deity-informant-6502>=0.2.0,<0.3", "deity-informant-analysis[nmos]>=0.2.0,<0.3",
     "pypsid>=0.1.1",
     "pysidtracker>=0.81.0",
-    "vagrant-moses>=0.70.0",
+    "retrochipmap>=0.1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "vagrant-moses>=0.70.0",
     "black>=24",
     "jennings>=0.59.0",
     "pylint>=3",
